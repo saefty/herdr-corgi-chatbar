@@ -8,12 +8,15 @@
 // unless a provider already publishes them. Working agents with a task list wait as small ringed heads.
 // Other mods plug in through shared state only (PROVIDERS.md): chatbar.request, chatbar.agents.<provider>,
 // the "goto.context" hook, and Go to's items.
+// "Later" folds a bubble into a compact reminder that you owe the agent an answer (owed.js): kept in localStorage
+// across restarts, published as "chatbar.owed", cleared when you reply, type in its terminal, or it works again.
 
 import { View, div, image, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, spaces, panes, terminals, focused, shared, setShared, theme, run, hc, exec, appHome, openOverlay, notify, settings, nextCommand, checking } from "herdr";
 import { parseScreen, nextScreen, paragraphs, codey } from "./screen.js";
-import { API_VERSION, mergeProviders, infoFor, goTo, readRequest, gotoItems, progressLine, publishDelay } from "./plugins.js";
+import { API_VERSION, mergeProviders, infoFor, goTo, readRequest, gotoItems, progressLine, publishDelay, alias } from "./plugins.js";
+import { identity, markOwed, clearOwed, settleOwed, owedShared, watchTyping, readOwed } from "./owed.js";
 
 const MAX_OPEN = 3, MAX_BUSY = 4, W = 360, LINE = 18;
 // Option rows (26 px and a 2 px gap), and the body's height cap: past it the options scroll, not the question.
@@ -23,6 +26,8 @@ const STATUS = { blocked: "needs you", done: "finished", working: "working", idl
 
 // Closed boxes, by the status they were closed in; shared so every layout's copy agrees.
 const closedMap = () => shared("chatbar.closed") ?? {};
+// Owed answers, from localStorage: every copy of the bar (one per layout) shares it, and it survives a restart.
+const owedMap = () => { try { return readOwed(localStorage.getItem("owed")); } catch { return {}; } };
 
 function ago(ms) {
   const m = Math.floor(ms / 60000);
@@ -84,12 +89,14 @@ export default class Chatbar extends View {
     if (this.dry) return;
     // Data only: the "waiting 5m" labels, and progress for the agents shown (poll skips when there are none).
     cx.timer.every(30000, (cx) => cx.notify());
-    cx.timer.every(5000, (cx) => { this.poll(cx); for (const x of this.live ?? []) this.reread(x, cx); });
+    cx.timer.every(5000, (cx) => { this.poll(cx); for (const x of this.live ?? []) this.reread(x, cx); this.watchTyping(cx); });
     // keys.json "chatbar.mic": dictate into the front bubble (chatbar.mic:<address>: into that agent's).
+    // "chatbar.later": answer the front bubble later (chatbar.later:<address>: that agent).
     cx.spawn(async (cx) => {
       for (;;) {
         const c = String(await nextCommand());
         if (c === "mic" || c.startsWith("mic:")) this.dictate(c.slice(4) || this.front);
+        if (c === "later" || c.startsWith("later:")) this.later(c.slice(6) || this.front);
         cx.notify();
       }
     });
@@ -100,6 +107,44 @@ export default class Chatbar extends View {
   async close() {
     setShared("chatbar.api", null);
     setShared("goto.items.chatbar", null);
+    setShared("chatbar.owed", null);
+  }
+
+  // Keep the marks and tell other mods ("chatbar.owed"). Outside render: setting shared state re-renders every mod.
+  saveOwed(marks) {
+    if (this.dry) return;
+    try { localStorage.setItem("owed", JSON.stringify(marks)); } catch {}
+    const pub = owedShared(marks);
+    if (JSON.stringify(pub) !== JSON.stringify(shared("chatbar.owed") ?? {})) setShared("chatbar.owed", pub);
+  }
+
+  // "Later": fold the bubble into the compact owed state until you answer.
+  later(addr) {
+    const a = agents().find((x) => x.address === addr);
+    const id = identity(terminals().find((x) => x.address === addr));
+    if (!a || !id || a.status === "working") return;
+    this.saveOwed(markOwed(owedMap(), addr, id, Date.now()));
+    this.picked = this.picked.filter((x) => x !== addr);
+    this.asked.delete(addr);
+  }
+
+  // You typed in the terminal of an owed agent you focused (here, or in "Open terminal"): its screen changed.
+  watchTyping(cx) {
+    const f = focused()?.terminal;
+    if (!f || !(f in owedMap())) { this.typedBase = null; return; }
+    if (this.typing) return;
+    this.typing = true;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["read", f, "--json"]);
+        if (r.code === 0) {
+          const w = watchTyping(this.typedBase, f, JSON.parse(r.stdout).text ?? "");
+          this.typedBase = w.base;
+          if (w.typed) { this.saveOwed(clearOwed(owedMap(), f)); cx.notify(); }
+        }
+      } catch {}
+      this.typing = false;
+    });
   }
 
   // Task-list progress and "now doing" for this.want ({address, pid, cwd, session}), outside render.
@@ -180,7 +225,10 @@ export default class Chatbar extends View {
       if (r.code !== 0) {
         notify({ title: `Couldn't send to ${address}`, body: (r.stderr || r.stdout).trim().slice(0, 200), level: "error" });
         if (this.screens[address]) this.screens[address].sent = null;
-      } else cx.timer.after(700, (cx) => this.reread(address, cx)); // what the answer led to: the next question, if any
+      } else {
+        this.saveOwed(clearOwed(owedMap(), address)); // answered: owed no more
+        cx.timer.after(700, (cx) => this.reread(address, cx)); // what the answer led to: the next question, if any
+      }
       cx.notify();
     });
   }
@@ -297,21 +345,30 @@ export default class Chatbar extends View {
       setShared("chatbar.closed", next);
     }
 
+    // Owed answers: drop the marks that served (it works again, another program in its terminal), keep the rest.
+    const stored = owedMap(), owed = settleOwed(stored, terminals(), all);
+    if ((owed !== stored || JSON.stringify(owedShared(owed)) !== JSON.stringify(shared("chatbar.owed") ?? {})) && !this.settling && !this.dry) {
+      this.settling = true;
+      cx.timer.after(0, () => { this.settling = false; this.saveOwed(settleOwed(owedMap(), terminals(), agents())); });
+    }
+
     // Agents already on screen (any pane of the shown tab, or the focused one) get no box: you can see them.
     const shownTab = spaces().find((s) => s.active)?.tabs?.find((tb) => tb.active)?.id;
     const onScreen = new Set(panes().filter((p) => p.tab === shownTab && p.terminal).map((p) => p.terminal));
     const focusedT = focused()?.terminal;
     for (const x of this.asked) if (!all.some((a) => a.address === x)) this.asked.delete(x);
-    const waiting = all.filter((a) => this.asked.has(a.address) || ((a.status === "blocked" || a.status === "done") && closed[a.address] !== a.status
-      && !onScreen.has(a.address) && a.address !== focusedT));
+    const waiting = all.filter((a) => this.asked.has(a.address) || ((a.status === "blocked" || a.status === "done" || a.address in owed)
+      && closed[a.address] !== a.status && !onScreen.has(a.address) && a.address !== focusedT));
     const byAddr = new Map(waiting.map((a) => [a.address, a]));
     this.picked = this.picked.filter((x) => byAddr.has(x));
     const at = (a) => this.since[a.address]?.at ?? now;
-    const blocked = waiting.filter((a) => a.status === "blocked" && !this.picked.includes(a.address)).sort((x, y) => at(x) - at(y));
+    // Owed agents never open by themselves: they wait folded until you click them.
+    const blocked = waiting.filter((a) => a.status === "blocked" && !(a.address in owed) && !this.picked.includes(a.address)).sort((x, y) => at(x) - at(y));
     const open = [...this.picked.map((x) => byAddr.get(x)), ...blocked].slice(0, MAX_OPEN);
     const openSet = new Set(open.map((a) => a.address));
     this.front = open[0]?.address ?? null;
-    const heads = waiting.filter((a) => !openSet.has(a.address))
+    const folded = waiting.filter((a) => a.address in owed && !openSet.has(a.address)).sort((x, y) => owed[x.address].at - owed[y.address].at);
+    const heads = waiting.filter((a) => !openSet.has(a.address) && !(a.address in owed))
       .sort((x, y) => (x.status === y.status ? at(y) - at(x) : x.status === "blocked" ? -1 : 1));
 
     // Progress: Claude Code agents shown here, or working out of sight, that no provider covers.
@@ -354,12 +411,38 @@ export default class Chatbar extends View {
       });
     }
 
-    if (!open.length && !heads.length && !busy.length) return div();
+    this.owed = owed;
+    if (!open.length && !heads.length && !busy.length && !folded.length) return div();
     return h_flex().id("chatbar").items_end().gap(10).px(4)
       .when(busy.length > 0, (el) => el.child(h_flex().gap(4).pb(9).items_center().children(busy.map((a) => this.head(t, a, true)))))
       .when(heads.length > 0, (el) => el.child(h_flex().gap(6).pb(4).items_center().children(heads.map((a) => this.head(t, a)))))
+      .when(folded.length > 0, (el) => el.child(v_flex().gap(6).children(folded.map((a) => this.owedBox(t, a, now)))))
       // Right to left: the first box sits at the corner.
       .children([...open].reverse().map((a) => this.box(t, a, now)));
+  }
+
+  // What is drawn for title, space and tag: made-up names while shared "names.hidden" is on (a screen share).
+  names(a, acc) {
+    const h = shared("names.hidden") === true;
+    return h ? { title: alias("title", acc.title), space: alias("space", a.space_name), tag: alias("tag", acc.label) }
+      : { title: acc.title, space: a.space_name, tag: acc.label };
+  }
+
+  // Owed, folded: one compact line. Click opens the bubble (still owed); ✕ forgets the mark.
+  owedBox(t, a, now) {
+    const addr = a.address, acc = this.info.get(addr), n = this.names(a, acc);
+    return h_flex().id(`owed-${addr}`).w(240).h(36).px(10).gap(8).items_center().rounded(10).overflow_hidden()
+      .border_1().border_color(t.border).bg(t.popover).opacity(acc.hidden ? 0.5 : 1)
+      .child(h_flex().id(`owed-open-${addr}`).flex_1().min_w(0).gap(8).items_center().cursor_pointer()
+        .tooltip(`You owe ${n.title} an answer. Click to open it.`).accessibility_label(`Open chat with ${n.title}, answer owed`)
+        .on_click((_e, cx) => { this.open(addr); cx.notify(); })
+        .child(div().size(8).flex_none().rounded_full().bg(t[a.status] ?? t.done))
+        .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(n.title))
+        .child(div().flex_none().text_size(12).text_color(t.muted).child(`owed ${ago(now - this.owed[addr].at)}`)))
+      .child(div().id(`owed-x-${addr}`).w(24).h(24).flex_none().rounded(6).flex().items_center().justify_center()
+        .text_size(13).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip("Forget it: you don't owe it an answer").accessibility_label("Forget the owed answer")
+        .on_click((_e, cx) => { this.saveOwed(clearOwed(owedMap(), addr)); cx.notify(); }).child("✕"));
   }
 
   // The context's colour (a theme colour name or #hex), else the accent.
@@ -370,26 +453,26 @@ export default class Chatbar extends View {
   // small: a working agent with a task list (28 px, opens as an asked bubble). A task list draws the ring
   // in place of the status border.
   head(t, a, small = false) {
-    const acc = this.info.get(a.address);
+    const acc = this.info.get(a.address), n = this.names(a, acc);
     const color = this.tint(t, acc);
     const p = this.progressOf(a.address);
     const size = small ? 28 : 38;
     const pic = icon(a.program, small ? 14 : 18, t.foreground);
     return div().id(`head-${a.address}`).relative().size(size).flex_none().rounded_full()
       .bg(t.raised).when(!p.total, (el) => el.border_2().border_color(t[a.status] ?? t.done))
-      .flex().items_center().justify_center().cursor_pointer().accessibility_label(`Open chat with ${acc.title}`).opacity(acc.hidden ? 0.45 : 1)
+      .flex().items_center().justify_center().cursor_pointer().accessibility_label(`Open chat with ${n.title}`).opacity(acc.hidden ? 0.45 : 1)
       .hover((s) => s.bg(t.hover))
-      .tooltip([acc.title, a.space_name, acc.label, STATUS[a.status] ?? a.status, progressLine(p),
+      .tooltip([n.title, n.space, n.tag, STATUS[a.status] ?? a.status, progressLine(p),
         a.status === "working" ? p.doing : null].filter(Boolean).join(" · "))
       .on_click((_e, cx) => { if (small) this.asked.add(a.address); this.open(a.address); cx.notify(); })
-      .child(pic ?? div().text_size(small ? 12 : 14).font_semibold().text_color(t.foreground).child(acc.title.slice(0, 1).toUpperCase()))
+      .child(pic ?? div().text_size(small ? 12 : 14).font_semibold().text_color(t.foreground).child(n.title.slice(0, 1).toUpperCase()))
       .when(p.total > 0, (el) => el.child(ring(size, p.done / p.total, t.border, t[a.status] ?? t.done).absolute().top(0).left(0)))
       .child(div().absolute().right(-2).bottom(-2).size(small ? 10 : 12).rounded_full().border_2().border_color(t.background).bg(color));
   }
 
   box(t, a, now) {
     const addr = a.address;
-    const acc = this.info.get(addr);
+    const acc = this.info.get(addr), n = this.names(a, acc);
     const color = this.tint(t, acc);
     const min = this.min.has(addr);
     const grown = !min && this.grown.has(addr);
@@ -417,9 +500,9 @@ export default class Chatbar extends View {
         .child(p.total > 0
           ? div().id(`ring-${addr}`).flex_none().tooltip(progressLine(p)).child(ring(14, p.done / p.total, t.border, t[a.status] ?? t.done, 2.5))
           : div().id(`dot-${addr}`).size(8).flex_none().rounded_full().tooltip(`Agent status: ${a.status}.`).accessibility_label(`Agent status: ${a.status}`).bg(t[a.status] ?? t.done))
-        .child(div().flex_none().max_w(200).truncate().text_size(13).font_semibold().text_color(t.foreground).child(acc.title))
+        .child(div().flex_none().max_w(200).truncate().text_size(13).font_semibold().text_color(t.foreground).child(n.title))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted)
-          .child([a.space_name, acc.label, blocked ? `waiting ${waited}` : a.status === "done" ? `done ${waited} ago` : `${a.status} ${waited}`,
+          .child([n.space, n.tag, addr in this.owed ? `owed ${ago(now - this.owed[addr].at)}` : null, blocked ? `waiting ${waited}` : a.status === "done" ? `done ${waited} ago` : `${a.status} ${waited}`,
             progressLine(p)].filter(Boolean).join(" · "))))
       .child(hdrBtn(`min-${addr}`, min ? "▴" : "▾", min ? "Open" : "Minimize", toggle))
       .child(hdrBtn(`x-${addr}`, "✕", "Close until its status changes", (_e, cx) => { this.closeBox(a); cx.notify(); }));
@@ -485,6 +568,8 @@ export default class Chatbar extends View {
           .border_1().border_color(t.input).bg(t.background).text_size(13).text_color(t.foreground)))
         .children([this.mic(t, addr)].filter(Boolean))) // no mic without the dictate mod: child(null) throws
       .child(h_flex().h(36).px(8).gap(6).items_center().justify_end()
+        .when(a.status !== "working", (el) => el.child(this.action(t, `later-${addr}`, "Later", () => this.later(addr),
+          "Answer later: fold this chat until you reply, type in its terminal, or it works again.")))
         .child(this.action(t, `term-${addr}`, "Open terminal", () => this.openTerminal(addr), "Open this agent's terminal."))
         .child(this.action(t, `go-${addr}`, "Go to", () => {
           // A context hook that listens here switches context first (e.g. a hidden one), then focuses.
