@@ -48,7 +48,11 @@ row, aligned to the bottom, 10 px gaps, 4 px side padding:
   - A 34 px reply field, fully rounded (17 px), `input` border, `background` fill, placeholder "Reply…". With the
     dictate mod, a 30 px round mic button right of it (`input` border; a pulsing `blocked` dot while recording, a
     braille spinner while transcribing; dimmed with the install hint as tooltip when dictate isn't ready).
-  - A 36 px action row, right aligned: "Open terminal" and "Go to" as 26 px text buttons in `muted`.
+  - A 36 px action row, right aligned: "Later" (not while working), "Open terminal" and "Go to" as 26 px text
+    buttons in `muted`. An owed bubble's header adds "owed 12m" to its secondary line.
+- **Owed lines** (between the heads and the bubbles, stacked 6 px apart): 240 × 36 px, 10 px corners, 1 px
+  `border`, `popover`: an 8 px status dot, the title (13 px semibold, truncated), "owed 12m" in `muted` 12 px, and a
+  24 px ✕ ("Forget it: you don't owe it an answer"). Click: opens the bubble, still owed.
 - Bubbles and heads of an agent hidden by the current context are dimmed (bubble 50%, head 45%).
 
 **How it behaves:**
@@ -77,6 +81,16 @@ row, aligned to the bottom, 10 px gaps, 4 px side padding:
   snippet is the plan's last `#` heading.
 - An option button sends that key (`hc keys <address> <n>`), cards included: Claude Code selects on the digit. Enter in the reply field sends the text
   (`hc send --force -- <address> <text>` when blocked, without `--force` otherwise). An error shows as a toast.
+- "Later" (`chatbar.later`, `chatbar.later:<address>`) marks the agent owed: `{id, at}` in `localStorage` "owed"
+  (every copy shares it, it survives a restart), id = the terminal's `created_ms` and foreground pid. An owed agent
+  shows as an owed line whatever its status (but not on screen), never auto-opens and gets no head. The mark goes
+  when an answer from the bubble was sent, when the agent is `working`, when its terminal is gone or has another id,
+  when you ✕ the owed line, or when you type in its terminal: while it is focused (pane or "Open terminal"), its
+  screen is read every 5 s and a change from the first read counts as typing. The set is published as
+  `chatbar.owed` `{address: {at}}`.
+- Shared `names.hidden` true: titles, spaces and tags in headers, owed lines and head tooltips go through
+  `alias(kind, real)` (plugins.js; FNV-1a of kind and trimmed lower-case string into word lists). Screens,
+  addresses, requests and "Go to" stay real.
 - Clicking a head opens its bubble in front. ✕ closes until the agent's status changes; closed boxes are shared
   so every layout agrees.
 - "Open terminal" opens a 780 × 480 window with the shipped `peek` mod as a 30 px title bar over the live
@@ -102,8 +116,10 @@ row, aligned to the bottom, 10 px gaps, 4 px side padding:
 
 **Built from:** a mod `mods/chatbar` with `mod.json` `{ "place": "none" }`, placed by each layout's `floating`
 list: `{ "id": "chatbar", "content": { "mod": "chatbar" }, "edge": "bottom", "align": "end" }`.
-`main.js` (the view), `screen.js` (pure: screen text to `{lines, options, card?}`), `plugins.js` (pure: provider
-merge, agent info with progress, the "Go to" route, request parsing, Go to items, the "3/7 · ~N min left" line),
+`main.js` (the view), `owed.js` (pure: owed marks, what clears them, the stored and published shapes),
+`screen.js` (pure: screen text to `{lines, options, card?}`), `plugins.js` (pure: provider
+merge, agent info with progress, the "Go to" route, request parsing, Go to items, the "3/7 · ~N min left" line,
+hidden names),
 `progress.py` (python3 standard library: terminal → transcript, incremental parse, cache in a hidden
 `.progress-cache.json` next to it), `mic.svg` (a 24 px stroke icon). It uses `agents() spaces() panes()
 terminals() focused() theme() settings() shared() setShared() run() hc() exec() appHome() openOverlay() notify()`,
@@ -131,11 +147,29 @@ gpui-kit's `PathBuilder` with `window.paint_path` for rings, gpui-base's `InputS
   read `~/.claude/sessions/*.key`. Run it with `exec`, never in render.
 - A provider's `progress`/`doing` win and suppress the bar's own read; `session` only says where to read.
 - Cards need the wrapped option lines Claude Code draws (indented under the label), or the option block ends early.
+- Owed marks are dropped only when `terminals()` lists something: right after a start it can be empty, and a
+  mark dropped then would be lost. Settle in render, write (`localStorage`, then `chatbar.owed`) in a timer.
+- Herdr has no "typed" event: typing is a changed screen of the focused owed terminal. A program that redraws
+  by itself while it waits clears its mark early.
 
 **Done when:** `herdr-app check mods/chatbar` passes; `node --test mods/chatbar/test_screen.mjs
-mods/chatbar/test_plugins.mjs mods/chatbar/test_progress.mjs` passes (cards for Bash, edit, create, fetch, MCP and
+mods/chatbar/test_plugins.mjs mods/chatbar/test_progress.mjs mods/chatbar/test_owed.mjs` passes (owed marks, what
+clears them, restart keying, hidden names) (cards for Bash, edit, create, fetch, MCP and
 plan screens; TodoWrite and task-tool progress, "now doing", ETA, incremental reads); with a Claude Code agent asking permission in another tab, its bubble
 appears bottom right with the question and the options as buttons, pressing 1 answers it and the bubble goes
 away when the agent works again; a finished agent shows as a head; and
 `setShared("chatbar.request", {action: "draft", terminal, text})` from another mod opens that agent's bubble with
 the text in its reply field.
+
+## Behavior to preserve
+
+- Replies go by address, never to the focused terminal; an agent on screen gets no bubble.
+- A closed bubble stays closed until its agent's status changes; closed boxes are shared across layouts.
+- Shared state is written outside render and only when it changed.
+- "Later" never closes: an owed agent stays visible as an owed line until you reply, type in its terminal, it
+  works again, or you forget the mark. Looking at it (done turning idle) does not clear it.
+- A mark belongs to one session: the terminal's start time and foreground pid. A new program in the same pane, or
+  an address reused after a core restart, starts unmarked. A restart of the window keeps marks.
+- `chatbar.owed` only ever gains fields; it holds addresses and times, nothing from the screen.
+- Hidden names are a pure function of kind and real string (same input, same name, nothing stored); only what is
+  drawn changes, every action and comparison uses the real value.
