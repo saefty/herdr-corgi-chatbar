@@ -12,10 +12,12 @@
 import { View, div, image, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, spaces, panes, terminals, focused, shared, setShared, theme, run, hc, exec, appHome, openOverlay, notify, settings, nextCommand, checking } from "herdr";
-import { parseScreen, nextScreen } from "./screen.js";
+import { parseScreen, nextScreen, paragraphs, codey } from "./screen.js";
 import { API_VERSION, mergeProviders, infoFor, goTo, readRequest, gotoItems, progressLine, publishDelay } from "./plugins.js";
 
 const MAX_OPEN = 3, MAX_BUSY = 4, W = 360, LINE = 18;
+// Option rows (26 px and a 2 px gap), and the body's height cap: past it the options scroll, not the question.
+const ROW = 28, MAX_BODY = 560, QLINE = 21; // QLINE: a 13 px UI-font line
 const MOTION = { duration: 180, easing: "ease-out" };
 const STATUS = { blocked: "needs you", done: "finished", working: "working", idle: "idle" };
 
@@ -399,34 +401,35 @@ export default class Chatbar extends View {
     const p = this.progressOf(addr);
 
     const hdrBtn = (id, label, tip, fn) => div().id(id).w(24).h(24).flex_none().rounded(6)
-      .flex().items_center().justify_center().text_size(14).cursor_pointer()
-      .hover((s) => s.bg(t.background).text_color(t.foreground)).tooltip(tip).accessibility_label(tip).on_click(fn).child(label);
+      .flex().items_center().justify_center().text_size(13).text_color(t.muted).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip).accessibility_label(tip).on_click(fn).child(label);
+    const toggle = (_e, cx) => {
+      if (min) { this.min.delete(addr); delete this.screens[addr]; } else this.min.add(addr);
+      cx.notify();
+    };
 
-    const header = h_flex().h(42).px(10).gap(8).items_center().bg(color).text_color(t.background)
+    // One calm line: status dot (or the task ring), title, then space, tag and wait as secondary text. A context's
+    // colour (work, personal) stays as the line under the header.
+    const header = h_flex().h(36).px(10).gap(8).items_center().border_b_1().border_color(t.border)
+      .when(Boolean(acc.color), (el) => el.border_b_2().border_color(color))
       .child(h_flex().id(`hd-${addr}`).flex_1().min_w(0).gap(8).items_center().cursor_pointer().tooltip(min ? "Open this chat." : "Minimize this chat.")
-        .on_click((_e, cx) => {
-          if (min) { this.min.delete(addr); delete this.screens[addr]; } else this.min.add(addr);
-          cx.notify();
-        })
+        .on_click(toggle)
         .child(p.total > 0
-          ? div().id(`ring-${addr}`).flex_none().tooltip(progressLine(p)).child(ring(14, p.done / p.total, t.background + "55", t.background, 2.5))
-          : div().id(`dot-${addr}`).size(9).flex_none().rounded_full().tooltip(`Agent status: ${a.status}.`).accessibility_label(`Agent status: ${a.status}`).border_1().border_color(t.background).bg(t[a.status] ?? t.done))
-        .children([icon(a.program, 16, t.background)].filter(Boolean)) // a program without an icon: child(null) throws
-        .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().text_size(13.5).font_semibold().child(acc.title))
-          .child(div().truncate().text_size(12.5).opacity(0.85)
-            .child([a.space_name, acc.label, blocked ? `waiting ${waited}` : a.status === "done" ? `done ${waited} ago` : `${a.status} ${waited}`,
-              progressLine(p)].filter(Boolean).join(" · ")))))
-      .child(hdrBtn(`min-${addr}`, min ? "▴" : "▾", min ? "Open" : "Minimize", (_e, cx) => {
-        if (min) { this.min.delete(addr); delete this.screens[addr]; } else this.min.add(addr);
-        cx.notify();
-      }))
+          ? div().id(`ring-${addr}`).flex_none().tooltip(progressLine(p)).child(ring(14, p.done / p.total, t.border, t[a.status] ?? t.done, 2.5))
+          : div().id(`dot-${addr}`).size(8).flex_none().rounded_full().tooltip(`Agent status: ${a.status}.`).accessibility_label(`Agent status: ${a.status}`).bg(t[a.status] ?? t.done))
+        .child(div().flex_none().max_w(200).truncate().text_size(13).font_semibold().text_color(t.foreground).child(acc.title))
+        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted)
+          .child([a.space_name, acc.label, blocked ? `waiting ${waited}` : a.status === "done" ? `done ${waited} ago` : `${a.status} ${waited}`,
+            progressLine(p)].filter(Boolean).join(" · "))))
+      .child(hdrBtn(`min-${addr}`, min ? "▴" : "▾", min ? "Open" : "Minimize", toggle))
       .child(hdrBtn(`x-${addr}`, "✕", "Close until its status changes", (_e, cx) => { this.closeBox(a); cx.notify(); }));
 
-    const options = blocked ? screen?.options ?? [] : [];
+    // "Type something." and "Chat about this" only open Claude Code's own input: the reply field does that.
+    const options = blocked ? (screen?.options ?? []).filter((o) => !o.free) : [];
     // A permission card says it all; a plan card keeps the plan's lines above it.
     const card = blocked ? screen?.card ?? null : null;
-    const lines = card?.kind === "permission" ? [] : screen?.lines ?? [];
+    const lines = card?.kind === "permission" ? [] : paragraphs(screen?.lines ?? []);
+    const heading = blocked && card?.kind !== "permission" ? screen?.header ?? null : null;
     const note = a.status === "done" ? "Finished. Reply to give it its next task."
       : a.status === "working" ? (p.doing ? `Working: ${p.doing}. A reply goes in as its next message.` : "Working. A reply goes in as its next message.")
       : !blocked ? "Idle. Reply to give it a task."
@@ -434,35 +437,47 @@ export default class Chatbar extends View {
       : screen?.error ? `Couldn't read the screen: ${screen.error}`
       : card?.kind === "permission" ? null
       : !lines.length && !options.length ? "Waiting for you." : null;
-    const shown = note ? 1 : card?.kind === "permission" ? 0 : Math.min(Math.max(lines.length, 2), 12);
-    // Wrapped lines, roughly: the card's snippet (mono) and note at 360 px.
+    // Wrapped lines, roughly: UI-font prose ~50 characters a line at 360 px, monospace ~42.
     const wraps = (text, per) => (text ?? "").split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / per)), 0);
     const cardH = card ? 8 + 20 + (card.snippet ? 12 + wraps(card.snippet, 42) * 17 : 0) + (card.note ? 4 + wraps(card.note, 50) * 17 : 0) : 0;
-    // Explicit height so open/minimize animates; the screen scrolls if wrapped lines need more.
-    const bodyH = (shown ? 16 + shown * LINE : 0) + cardH + 12 + options.length * 32 + (screen?.sent ? 22 : 0) + 44 + 36;
+    const questionH = note ? 16 + LINE : card?.kind === "permission" ? 0
+      : 16 + (heading ? 20 : 0) + Math.max(2, lines.reduce((n, l) => n + wraps(l, codey(l) ? 42 : 50), 0)) * QLINE;
+    // Explicit heights so open/minimize animates. The question gets what it needs; when the body would pass MAX_BODY
+    // the options give way first (down to three rows, then they scroll), then the question scrolls.
+    const fixedH = cardH + (options.length ? 8 : 0) + (screen?.sent ? 22 : 0) + 44 + 36;
+    const optsH = options.length * ROW, room = MAX_BODY - fixedH;
+    const shownH = Math.min(questionH, Math.max(QLINE * 3, room - Math.min(optsH, 3 * ROW)));
+    const listH = Math.max(Math.min(optsH, ROW * 2), Math.min(optsH, room - shownH));
+    const bodyH = shownH + listH + fixedH;
 
-    const screenEl = v_flex().id(`scr-${addr}`).flex_1().min_h(0).overflow_y_scrollbar().px(10).py(8)
-      .bg(t.background).text_size(12.5)
+    const screenEl = v_flex().id(`scr-${addr}`).flex_1().min_h(0).overflow_y_scrollbar().px(12).py(8)
+      .bg(t.background).text_size(13)
       .when(Boolean(note), (el) => el.text_color(t.muted).child(note))
-      .when(!note, (el) => el.font_family(mono).text_color(t.foreground)
-        .children(lines.map((l) => div().whitespace_normal().child(l || " "))));
+      .when(!note && Boolean(heading), (el) => el.child(div().pb(4).text_size(11.5).font_semibold().text_color(t.muted).truncate().child(heading)))
+      .when(!note, (el) => el.text_color(t.foreground)
+        .children(lines.map((l) => codey(l) ? div().font_family(mono).text_size(12).whitespace_normal().child(l) : div().whitespace_normal().child(l || " "))));
 
     const body = v_flex().id(`body-${addr}`).w_full().overflow_hidden()
       .h(grown ? bodyH : 0).opacity(grown ? 1 : 0)
       .transition("height", MOTION).transition("opacity", MOTION)
-      .when(shown > 0, (el) => el.child(screenEl))
+      .when(shownH > 0, (el) => el.child(screenEl))
       .when(Boolean(card), (el) => el.child(v_flex().px(10).pt(8).gap(4)
         .child(div().text_size(13).font_semibold().text_color(t.foreground).child(card.title))
         .when(Boolean(card.snippet), (el) => el.child(div().px(8).py(5).rounded(6).bg(t.background).border_1().border_color(t.border)
           .font_family(mono).text_size(12).text_color(t.foreground).children(card.snippet.split("\n").map((l) => div().whitespace_normal().child(l)))))
         .when(Boolean(card.note), (el) => el.child(div().whitespace_normal().text_size(12).text_color(t.muted).child(card.note)))))
-      .when(options.length > 0, (el) => el.child(v_flex().px(8).pt(8).gap(4).children(options.map((o) =>
-        h_flex().id(`opt-${addr}-${o.key}`).h(28).px(10).gap(8).items_center().rounded(7)
-          .border_1().border_color(t.input).bg(t.raised).text_size(12.5).text_color(t.foreground).cursor_pointer()
-          .hover((s) => s.bg(t.hover).border_color(color)).tooltip(`Answer the agent with option ${o.key}.`)
-          .on_click((_e, cx) => this.send(addr, ["keys", addr, o.key], `option ${o.key}`, cx))
-          .child(div().flex_none().font_semibold().text_color(color).child(o.key))
-          .child(div().flex_1().min_w(0).truncate().child(o.label))))))
+      // The margin sits on a wrapper: on the scroll element itself it lands inside the scrolled area.
+      .when(options.length > 0, (el) => el.child(div().flex_none().pt(8).child(v_flex().id(`opts-${addr}`).h(listH).px(8).gap(2).overflow_y_scrollbar()
+        .children(options.map((o) =>
+          h_flex().id(`opt-${addr}-${o.key}`).h(26).flex_none().pl(4).pr(10).gap(6).items_center().rounded(6)
+            .border_1().border_color(o.recommended ? t.accent : t.border).when(Boolean(o.recommended), (el) => el.bg(t.raised))
+            .text_size(12.5).text_color(t.foreground).cursor_pointer()
+            .hover((s) => s.bg(t.hover).border_color(t.accent)).tooltip(`Answer the agent with option ${o.key}.`)
+            .on_click((_e, cx) => this.send(addr, ["keys", addr, o.key], `option ${o.key}`, cx))
+            .child(h_flex().w(16).flex_none().justify_end().font_family(mono).text_size(12)
+              .text_color(o.recommended ? t.accent : t.muted).child(o.key))
+            .child(div().flex_1().min_w(0).truncate().child(o.label))
+            .when(Boolean(o.recommended), (el) => el.child(div().flex_none().text_size(11).text_color(t.accent).child("Recommended"))))))))
       .when(Boolean(screen?.sent), (el) => el.child(div().px(10).pt(6).text_size(12.5).text_color(t.muted).truncate().child(`Sent ${screen.sent}`)))
       .child(h_flex().px(8).pt(8).gap(6).items_center()
         // A press here must not reach the float: unstopped, it drags the box and the field never gets the cursor.

@@ -21,20 +21,29 @@ row, aligned to the bottom, 10 px gaps, 4 px side padding:
   of sight that have a task list, ring included, 10 px context dot. Click: opens the agent's bubble.
 - **Bubbles** (right to left, the first one at the corner): 360 px wide, 10 px corners, 1 px `border`, `popover`
   background.
-  - Header, 42 px, 10 px padding, background the context color (else `accent`), text in `background`: a 9 px
-    status dot (a 14 px ring in `background` when the agent has a task list), the 16 px program icon, the title
-    (13.5 px semibold, truncated) over a line "space · context label · waiting 5m · 3/7 · ~6 min left" (12.5 px,
-    85% opacity; "done 3m ago" when finished). On the right two 24 px buttons:
-    ▾/▴ (minimize/open) and ✕ (close until the status changes).
-  - The screen: 12.5 px in the person's terminal font (`settings().font_family`), `background` color, 10 px
-    by 8 px padding, up to 12 lines, scrolls when wrapped lines need more. While reading: "Reading the screen…"
-    in `muted`. Finished: "Finished. Reply to give it its next task."
+  - Header, one 36 px line on the `popover` background, 10 px padding, 1 px `border` line under it (2 px in the
+    context color when the agent has one): an 8 px dot in the status color (a 14 px ring, `border` track and
+    status-colored arc, when the agent has a task list), the title (13 px semibold, at most 200 px), then
+    "space · context label · waiting 5m · 3/7 · ~6 min left" in `muted` 12 px, truncated ("done 3m ago" when
+    finished). On the right two 24 px buttons in `muted`: ▾/▴ (minimize/open) and ✕ (close until the status
+    changes).
+  - The screen: 13 px in the UI font, `background` color, 12 px by 8 px padding. A question's header ("◻ Import
+    cache") as an 11.5 px semibold `muted` heading above it. Terminal-wrapped prose is joined into paragraphs;
+    lines that look like code or a path (indented, `$ `, a lone path) stay lines in the terminal font
+    (`settings().font_family`) at 12 px. Scrolls when the text needs more than it gets. While reading: "Reading
+    the screen…" in `muted`. Finished: "Finished. Reply to give it its next task."
   - Answer card (permission prompts and plan approval), 10 px side padding: the title ("Run this command?",
     "Edit this file?", "Approve the plan?"; 13 px semibold), the command, file or plan heading in a monospace box
     (12 px, `background` fill, 1 px `border`, 6 px corners), the agent's note in `muted` 12 px. A permission card
     replaces the screen lines; a plan card sits under the plan's lines.
-  - Options: one 28 px row per choice, 7 px corners, 1 px `input` border, `raised` background: the number in the
-    context color (semibold), the label truncated. Hover: `hover` background and a context-colored border.
+  - Options: one 26 px row per choice, 2 px apart, 6 px corners, 1 px `border`: the number in a 16 px right-aligned
+    column (terminal font, `muted`), the label truncated. The recommended option (its "(Recommended)" taken off the
+    label) has an `accent` border, `raised` fill, an `accent` number and "Recommended" in 11 px `accent` on the right.
+    Hover: `hover` background and an `accent` border. "Type something." and "Chat about this" get no row: they only
+    open Claude Code's own input, which the reply field covers (their keys still work if typed).
+  - Height: the body's height is computed up front (lines × wrap estimate, options × 28 px) and capped at 560 px. The
+    question gets what it needs; past the cap the option list shrinks first (to three rows, then it scrolls), then
+    the question scrolls.
   - After a send, "Sent option 1" or "Sent “text”" in `muted`.
   - A 34 px reply field, fully rounded (17 px), `input` border, `background` fill, placeholder "Reply…". With the
     dictate mod, a 30 px round mic button right of it (`input` border; a pulsing `blocked` dot while recording, a
@@ -53,7 +62,10 @@ row, aligned to the bottom, 10 px gaps, 4 px side padding:
 - A blocked bubble reads its agent's screen on a status change or open (`hc read <address> --json`), then again
   every 5 s and after an answer sent from it (an agent stays blocked while a prompt with several questions moves
   to the next one; the bubble only changes when the screen did), and parses it: the last block of numbered lines starting at 1 becomes buttons (a `❯`/`›`/`>` marker, rules and
-  indented description lines inside the block are allowed), the lines above it the question. Without
+  indented description lines inside the block are allowed), the lines above it the question. Lines with a
+  "(ctrl+o to expand)" hint are Claude Code chrome and dropped. Above an AskUserQuestion, the last header line
+  ("◻ Import cache", or the tab line "←  ☒ Storage  ☐ Tests  ✔ Submit  →", whose first unchecked tab counts)
+  becomes the heading and everything under it the question, kept whole (up to 40 lines). Without
   options: the last lines above Claude Code's input box (the second-to-last rule near the bottom).
 - Permission prompt: the question ("Do you want to proceed?", "Do you want to make this edit to x?", "Do you want to
   allow …?", "Allow …?") with a first option starting "Yes" makes a card; the header line above it (`Bash
