@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 (2026-12-01)
+
+### Features
+
+- chatbar: parse question header, chrome, free-input and recommended options
+- chatbar: calmer header and question-first bubble layout
+- chatbar: add a stable made-up name per kind for names.hidden
+- chatbar: answer later folds a bubble into an owed line
+
+### Other
+
+- docs: add contributing guide, agent guide and PR template
+- docs(github): add issue forms for bugs and ideas
+- docs(chatbar): update the preview screenshot for the new bubble
+- docs(chatbar): document answer later, chatbar.owed and hidden names
+- Merge branch 'feat/question-bubble'
+- Merge branch 'feat/owe-answer'
+- docs(agents): read Behavior to preserve first, keep gh logged out in test windows
+
 ## 0.3.0 (2026-11-15)
 
 ### Features
