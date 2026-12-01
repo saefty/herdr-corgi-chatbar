@@ -27,6 +27,11 @@ agent's question, press one of its options or type a reply, and keep working whe
   in the reply field, speak, click again: the text lands in the field, transcribed on your Mac, not sent.
 - **The question needs more context.** "Open terminal" shows the agent's live terminal in a window over your
   layout. "Go to" takes you to its pane.
+- **You read the question but can't answer yet.** Press "Later" in its bubble. It folds into a small line, "Plan
+  the import… · owed 12m", so it doesn't get lost among the others, and it stays there after a restart. It goes
+  away when you reply, type in its terminal, or the agent starts working again.
+- **You share your screen.** With names hidden (shared `names.hidden`, the same switch Power Tools' Hide Names
+  uses), bubble headers and heads show made-up titles, spaces and tags. The question itself stays as it is.
 - **You see the agent anyway.** Agents in the tab on screen get no bubble; you can answer them right there.
 
 ## Features
@@ -43,7 +48,9 @@ agent's question, press one of its options or type a reply, and keep working whe
 - Replies go to that agent's terminal by address (`hc send`, `hc keys`), never to the focused one.
 - Headers show the title, space, how long it has waited and, with a small mod of your own, a tag and color for
   each of your setups (work, personal).
-- Minimize a bubble to its header, close it, open the terminal, go to the pane.
+- Minimize a bubble to its header, close it, open the terminal, go to the pane, or answer later: "Later" (or the
+  command `chatbar.later`) folds it into a compact "owed" line until you reply, type in its terminal, or it works
+  again. Kept across restarts; a new session in the same pane starts without the mark.
 - Floats over any layout and hides when nobody waits. Drag it to another corner if you like.
 - A mic in the reply field when the dictate mod is installed.
 - Other mods can open a bubble with a reply already drafted, add titles, setup labels and progress, and switch to
@@ -70,6 +77,7 @@ and [Dictate](https://github.com/saefty/herdr-corgi-dictate) each work alone. In
   field.
 - With **Dictate**, each reply field gets a mic; the transcript is appended to the field, never sent.
 - Your own mod can open a bubble the same way, or add titles, setup labels and progress per agent.
+- The chat bar publishes the agents you owe an answer as `chatbar.owed`, for Go to or your own mod to list.
 
 ## Install in three steps
 
@@ -118,7 +126,7 @@ touch the same lines.
 
 ## Tests
 
-`node --test mods/chatbar/test_screen.mjs mods/chatbar/test_plugins.mjs mods/chatbar/test_progress.mjs`
+`node --test mods/chatbar/test_screen.mjs mods/chatbar/test_plugins.mjs mods/chatbar/test_progress.mjs mods/chatbar/test_owed.mjs`
 (the progress test runs `python3`).
 
 ## For mod authors
