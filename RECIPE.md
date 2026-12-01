@@ -109,7 +109,7 @@ row, aligned to the bottom, 10 px gaps, 4 px side padding:
 - Mic (dictate installed): click sets `dictate.request` `{action: "toggle", id: "chatbar:<address>", reply: {key:
   "chatbar.request", value: {action: "draft", terminal, append: true}}}`; the answer comes back as a draft request
   and is appended to the reply field.
-- The wait labels refresh every 30 s. With nobody waiting the mod renders an empty `div`, so the float hides.
+- The wait labels refresh every 30 s. With no agent waiting the mod renders an empty `div`, so the float hides.
 - Plug-ins (PROVIDERS.md): `chatbar.request` opens a bubble (`draft` fills the reply field without sending),
   `chatbar.agents.<provider>` adds title, context, label, color, hidden; `goto.context` gives contexts, labels,
   colors, the current context and the "Go to" route; with Go to installed, waiting agents become "Reply to …".
