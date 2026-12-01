@@ -94,7 +94,7 @@ setShared("goto.context", {
 When the Go to mod is installed, the chat bar registers the provider `chatbar` in `goto.providers` and publishes
 `goto.items.chatbar`: one "Reply to <title>" item per agent that needs you or finished, with its context.
 Picking one sets `chatbar.request` to `{action: "open", terminal, from: "goto"}`, which opens that bubble
-without leaving the current view. Without Go to these keys are simply unused.
+without leaving the current view. Without Go to these keys are unused.
 
 ## 5. Dictation (optional)
 

@@ -12,11 +12,11 @@ agent's terminal, never to the one you have focused.
 
 Every picture on this page is the real app in a test window with invented projects and stand-in agents.
 
-## The tour
+## What it does
 
-### A question, answered from where you are
+### Answer an agent's question
 
-**What does the agent want from me?** Its bubble leads with the question, set as text you can read, and the
+**What does the agent want from me?** Its bubble starts with the question as readable text, with the
 options as buttons under it.
 
 ![A Herdr window with a dev server in the shown tab and, in the corner, a bubble from another space: the question "Which cache should the import use?" with four options, the first marked Recommended](docs/screenshots/question.webp)
@@ -35,11 +35,11 @@ command, file or plan heading in a box, and the choices as buttons.
 ![Three bubbles side by side: "Approve the plan?" with the plan and its three choices, "Run this command?" with npm test, and the import cache question](docs/screenshots/cards.webp)
 
 - "Run this command?", "Edit this file?", "Fetch this page?", "Use this tool?" and "Approve the plan?", with the
-  agent's note under the box. One click and it carries on; you never left your tab.
+  agent's note under the box. One click lets the agent continue, and you stay in your tab.
 - Up to three bubbles are open side by side, oldest first. The rest wait as round heads next to them.
 - Agents in the tab on screen get no bubble: you can answer them right there.
 
-### Later
+### Answer later
 
 **Read it, but can't answer yet?** Press "Later" and the bubble folds into a small owed line, so it doesn't get
 lost among the others.
@@ -51,14 +51,14 @@ lost among the others.
 - It goes away when you reply, type in its terminal, or the agent starts working again.
 - The command `chatbar.later` does the same for the front bubble (`chatbar.later:<address>` for that agent).
 
-### Type or say a reply
+### Type or dictate a reply
 
-**Faster to say it than to type it?** Each bubble has a reply field. With the
+Each bubble has a reply field. With the
 [Dictate](https://github.com/saefty/herdr-corgi-dictate) mod installed, a mic sits next to it.
 
 ![The permission bubble with "Run the whole suite once the import tests pass" in its reply field and the mic next to it](docs/screenshots/reply.webp)
 
-- Click the mic, speak, click again: the text is transcribed on your Mac and lands in the field. Nothing is sent
+- Click the mic, speak, click again: the text is transcribed on your Mac and appears in the field. Nothing is sent
   until you press Enter.
 - `chatbar.mic` (a key in `keys.json`, or `herdr-app do chatbar.mic`) dictates into the front bubble.
 - "Open terminal" shows the agent's live terminal in a window over your layout; "Go to" takes you to its pane.
@@ -74,19 +74,19 @@ question itself stays as it is.
 - The same real name always gets the same made-up one, so the bubble, its head and other mods agree.
 - Only what is drawn changes; replies still go to the right agent.
 
-## More
+## Details
 
 **Progress.** Working agents with a task list wait as small heads with a progress ring; hover for "3/7 · Editing
 src/cart/total.ts · ~6 min left". Bubbles show the same in their header. It works for Claude Code agents, without
-an LLM: the latest task list (TodoWrite or the task tools) as "3/7" and a ring, what the agent is doing now (the
+a model: the latest task list (TodoWrite or the task tools) as "3/7" and a ring, what the agent is doing now (the
 task in progress, else its last tool call: "Running tests", "Editing src/app.ts"), and "~N min left" only once two
-tasks are done and it keeps that pace. Read from the session transcript by a small python3 helper, incrementally,
-every 5 s at most, only for agents the bar shows.
+tasks are done and it keeps that pace. A small python3 helper reads this from the session transcript, incrementally,
+at most every 5 s and only for agents the bar shows.
 
 **How the bubbles behave.** A bubble per agent that needs you, a round head per agent that finished. The newest
 status wins; a bubble you close stays closed until its agent's status changes. Minimize a bubble to its header,
-close it, open the terminal, go to the pane, or answer later. The bar floats over any layout and hides when nobody
-waits. Drag it to another corner if you like.
+close it, open the terminal, go to the pane, or answer later. The bar floats over any layout and hides when no agent
+is waiting. Drag it to another corner if you like.
 
 **Reading the screen.** The bar reads the agent's screen (`hc read`) and turns Claude Code's prompts into a
 question and buttons: permission prompts and plan approval as answer cards (what is asked, the command or file,
@@ -97,7 +97,7 @@ one.
 **Headers.** They show the title, space, how long it has waited and, with a small mod of your own, a tag and color
 for each of your setups (work, personal).
 
-**Owed answers.** Kept across restarts; a new session in the same pane starts without the mark.
+**Owed answers.** The owed lines stay after a restart; a new agent in the same pane starts without the mark.
 
 **Other mods.** They can open a bubble with a reply already drafted, add titles, setup labels and progress, and
 switch to the right setup before "Go to".
@@ -119,7 +119,7 @@ and [Dictate](https://github.com/saefty/herdr-corgi-dictate) each work alone. In
 - With **Go to** (⌘⇧P), agents waiting on you show up as "Reply to …" and open their bubble here.
 - **Separate setups**, like work and personal: a small mod of your own that tells Go to which space belongs where
   also tags the bubbles, and "Go to" switches to the right setup first.
-- With **PR review**, Discuss on a finding opens the agent's bubble here with the finding drafted in the reply
+- With **PR review**, the Discuss button on a finding opens the agent's bubble here with the finding drafted in the reply
   field.
 - With **Dictate**, each reply field gets a mic; the transcript is appended to the field, never sent.
 - Your own mod can open a bubble the same way, or add titles, setup labels and progress per agent.
