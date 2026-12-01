@@ -1,60 +1,106 @@
 # Corgi · Chat bar for Herdr
 
-<h3 align="center">Answer your agents without leaving the tab you are in. Each agent that waits on you gets a chat bubble in the corner, with its question, the options as buttons and a reply field.</h3>
-
-<p align="center"><img src="preview.png" width="88%" alt="The chat bar with an agent asking for permission" /></p>
+<p align="center"><img src="docs/screenshots/hero.webp" width="100%" alt="Corgi Chat bar: a Herdr window with a question bubble, and a close view of a plan card, a permission card and an owed line" /></p>
 
 <p align="center"><sub>✓&nbsp;Free,&nbsp;MIT &nbsp;·&nbsp; ✓&nbsp;Runs&nbsp;locally &nbsp;·&nbsp; ✓&nbsp;herdr-app&nbsp;0.1.16+</sub></p>
 
 Part of [Corgi](https://github.com/saefty/herdr-corgi), a set of Herdr mods that plug into each other.
 
 A chat bar in the bottom-right corner of every layout, one bubble per agent that is waiting on you. Read the
-agent's question, press one of its options or type a reply, and keep working where you are.
+agent's question, press one of its options or type a reply, and keep working where you are. Replies go to that
+agent's terminal, never to the one you have focused.
 
-## Use cases
+Every picture on this page is the real app in a test window with invented projects and stand-in agents.
 
-- **An agent asks for permission while you work in another tab.** Its bubble opens as a card: "Run this
-  command?", the command in a monospace box, then Yes / Yes, don't ask again / No. One click and it carries on.
-  You never left your tab.
-- **An agent finished planning.** "Approve the plan?" with the plan's heading and the plan above it, and the
-  choices auto-accept / approve each edit / keep planning as buttons.
-- **You want to know how far an agent is.** Working agents with a task list wait as small heads with a progress
-  ring; hover for "3/7 · Editing src/cart/total.ts · ~6 min left". Bubbles show the same in their header.
-- **Three agents ask questions at once.** Each gets its own bubble, oldest first, up to three open side by
-  side. The rest wait as round heads next to them.
-- **An agent finished.** It shows up as a head. Click it, type its next task, press Enter.
-- **Your hands are busy.** With the [dictate](https://github.com/saefty/herdr-corgi-dictate) mod installed, click the mic
-  in the reply field, speak, click again: the text lands in the field, transcribed on your Mac, not sent.
-- **The question needs more context.** "Open terminal" shows the agent's live terminal in a window over your
-  layout. "Go to" takes you to its pane.
-- **You read the question but can't answer yet.** Press "Later" in its bubble. It folds into a small line, "Plan
-  the import… · owed 12m", so it doesn't get lost among the others, and it stays there after a restart. It goes
-  away when you reply, type in its terminal, or the agent starts working again.
-- **You share your screen.** With names hidden (shared `names.hidden`, the same switch Power Tools' Hide Names
-  uses), bubble headers and heads show made-up titles, spaces and tags. The question itself stays as it is.
-- **You see the agent anyway.** Agents in the tab on screen get no bubble; you can answer them right there.
+## The tour
 
-## Features
+### A question, answered from where you are
 
-- A bubble per agent that needs you, a round head per agent that finished. The newest status wins; a bubble
-  you close stays closed until its agent's status changes.
-- Reads the agent's screen (`hc read`) and turns Claude Code's prompts into a question and buttons: permission
-  prompts and plan approval as answer cards (what is asked, the command or file, the agent's note), multiple-choice
-  questions with descriptions, older boxed prompts. Other agents show the last lines of their screen.
-- Progress for Claude Code agents, without an LLM: the latest task list (TodoWrite or the task tools) as "3/7" and
-  a ring, what the agent is doing now (the task in progress, else its last tool call: "Running tests", "Editing
-  src/app.ts"), and "~N min left" only once two tasks are done and it keeps that pace. Read from the session
-  transcript by a small python3 helper, incrementally, every 5 s at most, only for agents the bar shows.
-- Replies go to that agent's terminal by address (`hc send`, `hc keys`), never to the focused one.
-- Headers show the title, space, how long it has waited and, with a small mod of your own, a tag and color for
-  each of your setups (work, personal).
-- Minimize a bubble to its header, close it, open the terminal, go to the pane, or answer later: "Later" (or the
-  command `chatbar.later`) folds it into a compact "owed" line until you reply, type in its terminal, or it works
-  again. Kept across restarts; a new session in the same pane starts without the mark.
-- Floats over any layout and hides when nobody waits. Drag it to another corner if you like.
-- A mic in the reply field when the dictate mod is installed.
-- Other mods can open a bubble with a reply already drafted, add titles, setup labels and progress, and switch to
-  the right setup before "Go to".
+**What does the agent want from me?** Its bubble leads with the question, set as text you can read, and the
+options as buttons under it.
+
+![A Herdr window with a dev server in the shown tab and, in the corner, a bubble from another space: the question "Which cache should the import use?" with four options, the first marked Recommended](docs/screenshots/question.webp)
+
+- The question's header ("Import cache") sits above it; terminal-wrapped prose is joined into paragraphs, code and
+  paths stay in the terminal font.
+- The option Claude Code marks "(Recommended)" gets an accent frame and the word "Recommended". Options that only
+  open Claude Code's own input ("Type something.", "Chat about this") are left out: the reply field does that.
+- An agent that finished waits as a round head next to the bubbles. Click it, type its next task, press Enter.
+
+### Permission and plan prompts as cards
+
+**Can it run this command?** Permission prompts and plan approval become answer cards: what is asked, the
+command, file or plan heading in a box, and the choices as buttons.
+
+![Three bubbles side by side: "Approve the plan?" with the plan and its three choices, "Run this command?" with npm test, and the import cache question](docs/screenshots/cards.webp)
+
+- "Run this command?", "Edit this file?", "Fetch this page?", "Use this tool?" and "Approve the plan?", with the
+  agent's note under the box. One click and it carries on; you never left your tab.
+- Up to three bubbles are open side by side, oldest first. The rest wait as round heads next to them.
+- Agents in the tab on screen get no bubble: you can answer them right there.
+
+### Later
+
+**Read it, but can't answer yet?** Press "Later" and the bubble folds into a small owed line, so it doesn't get
+lost among the others.
+
+![Before and after: three bubbles, then the import question folded into "Plan the import… owed" at the left while the other two stay open](docs/screenshots/later.webp)
+
+- The line ("Plan the import… · owed 12m") stays there after a restart. Click it to open the bubble again; ✕ forgets
+  the mark.
+- It goes away when you reply, type in its terminal, or the agent starts working again.
+- The command `chatbar.later` does the same for the front bubble (`chatbar.later:<address>` for that agent).
+
+### Type or say a reply
+
+**Faster to say it than to type it?** Each bubble has a reply field. With the
+[Dictate](https://github.com/saefty/herdr-corgi-dictate) mod installed, a mic sits next to it.
+
+![The permission bubble with "Run the whole suite once the import tests pass" in its reply field and the mic next to it](docs/screenshots/reply.webp)
+
+- Click the mic, speak, click again: the text is transcribed on your Mac and lands in the field. Nothing is sent
+  until you press Enter.
+- `chatbar.mic` (a key in `keys.json`, or `herdr-app do chatbar.mic`) dictates into the front bubble.
+- "Open terminal" shows the agent's live terminal in a window over your layout; "Go to" takes you to its pane.
+
+### Hide names for a screen share
+
+**Sharing your screen?** With names hidden, bubble headers and heads show made-up titles, spaces and tags. The
+question itself stays as it is.
+
+![Before and after: the same two bubbles and owed line, first with their real titles and spaces, then with made-up ones such as "Rename the build cache · nimbus-web"](docs/screenshots/names.webp)
+
+- It follows the shared `names.hidden` flag, the same switch Power Tools' Hide Names and Go to use.
+- The same real name always gets the same made-up one, so the bubble, its head and other mods agree.
+- Only what is drawn changes; replies still go to the right agent.
+
+## More
+
+**Progress.** Working agents with a task list wait as small heads with a progress ring; hover for "3/7 · Editing
+src/cart/total.ts · ~6 min left". Bubbles show the same in their header. It works for Claude Code agents, without
+an LLM: the latest task list (TodoWrite or the task tools) as "3/7" and a ring, what the agent is doing now (the
+task in progress, else its last tool call: "Running tests", "Editing src/app.ts"), and "~N min left" only once two
+tasks are done and it keeps that pace. Read from the session transcript by a small python3 helper, incrementally,
+every 5 s at most, only for agents the bar shows.
+
+**How the bubbles behave.** A bubble per agent that needs you, a round head per agent that finished. The newest
+status wins; a bubble you close stays closed until its agent's status changes. Minimize a bubble to its header,
+close it, open the terminal, go to the pane, or answer later. The bar floats over any layout and hides when nobody
+waits. Drag it to another corner if you like.
+
+**Reading the screen.** The bar reads the agent's screen (`hc read`) and turns Claude Code's prompts into a
+question and buttons: permission prompts and plan approval as answer cards (what is asked, the command or file,
+the agent's note), multiple-choice questions with descriptions, older boxed prompts. Other agents show the last
+lines of their screen. Replies go to that agent's terminal by address (`hc send`, `hc keys`), never to the focused
+one.
+
+**Headers.** They show the title, space, how long it has waited and, with a small mod of your own, a tag and color
+for each of your setups (work, personal).
+
+**Owed answers.** Kept across restarts; a new session in the same pane starts without the mark.
+
+**Other mods.** They can open a bubble with a reply already drafted, add titles, setup labels and progress, and
+switch to the right setup before "Go to".
 
 ## Requirements
 
